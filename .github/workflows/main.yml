@@ -1,24 +1,10 @@
-
-      - name: Dezipper le projet si necessaire
+      - name: Dezipper le projet
         shell: bash
         run: |
           set -euxo pipefail
 
-          echo "=== Dossier actuel ==="
-          pwd
-          ls -la
-
-          echo "=== Recherche des archives ZIP ==="
-          find . -maxdepth 4 -type f -iname "*.zip" -print
-
-          if ! command -v unzip >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y unzip
-          fi
-
           ZIP=""
-
-          for f in "./MoodMusic-GitHub-APK.zip" "./MoodMusic.zip"; do
+          for f in ./MoodMusic-GitHub-APK.zip ./MoodMusic.zip; do
             if [ -f "$f" ]; then
               ZIP="$f"
               break
@@ -26,33 +12,16 @@
           done
 
           if [ -z "$ZIP" ]; then
-            echo "ERREUR : aucune archive MoodMusic trouvee."
-            echo "Verifie le nom et l'emplacement du ZIP dans le depot."
+            echo "ERREUR : archive ZIP introuvable"
+            ls -la
             exit 1
           fi
 
-          echo "Archive choisie : $ZIP"
-          unzip -t "$ZIP"
+          sudo apt-get update
+          sudo apt-get install -y unzip
 
           mkdir -p extracted
+          unzip -t "$ZIP"
           unzip -o "$ZIP" -d extracted
 
-          echo "=== Fichiers extraits ==="
           find extracted -maxdepth 4 -type f | head -100
-
-          PACKAGE=$(find extracted -type f -name package.json -print -quit)
-
-          if [ -z "$PACKAGE" ]; then
-            echo "ERREUR : package.json introuvable dans l'archive."
-            exit 1
-          fi
-
-          PROJECT_DIR="${PACKAGE%/package.json}"
-          echo "Projet trouve : $PROJECT_DIR"
-
-          mkdir -p project
-          cp -a "$PROJECT_DIR"/. project/
-
-          echo "=== Verification finale ==="
-          test -f project/package.json
-          cat project/package.json
