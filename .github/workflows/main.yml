@@ -1,75 +1,58 @@
 
-name: Dezipper et compiler MoodMusic APK
-
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Recuperer le projet
-        uses: actions/checkout@v4
-
-      - name: Installer Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Installer Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
       - name: Dezipper le projet si necessaire
+        shell: bash
         run: |
-          if [ -f MoodMusic-GitHub-APK.zip ]; then
-            unzip -o MoodMusic-GitHub-APK.zip -d extracted
-            if [ -f extracted/package.json ]; then
-              cp -a extracted/. .
-            elif [ -f extracted/MoodMusic/package.json ]; then
-              cp -a extracted/MoodMusic/. .
-            else
-              echo "package.json introuvable dans le ZIP"
-              exit 1
-            fi
+          set -euxo pipefail
+
+          echo "=== Dossier actuel ==="
+          pwd
+          ls -la
+
+          echo "=== Recherche des archives ZIP ==="
+          find . -maxdepth 4 -type f -iname "*.zip" -print
+
+          if ! command -v unzip >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y unzip
           fi
 
-          test -f package.json || {
-            echo "package.json introuvable"
+          ZIP=""
+
+          for f in "./MoodMusic-GitHub-APK.zip" "./MoodMusic.zip"; do
+            if [ -f "$f" ]; then
+              ZIP="$f"
+              break
+            fi
+          done
+
+          if [ -z "$ZIP" ]; then
+            echo "ERREUR : aucune archive MoodMusic trouvee."
+            echo "Verifie le nom et l'emplacement du ZIP dans le depot."
             exit 1
-          }
+          fi
 
-      - name: Installer les dependances
-        run: npm install
+          echo "Archive choisie : $ZIP"
+          unzip -t "$ZIP"
 
-      - name: Construire les fichiers web
-        run: npm run build
+          mkdir -p extracted
+          unzip -o "$ZIP" -d extracted
 
-      - name: Configurer Android
-        run: |
-          npx cap add android
-          npx cap sync android
+          echo "=== Fichiers extraits ==="
+          find extracted -maxdepth 4 -type f | head -100
 
-      - name: Compiler APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          PACKAGE=$(find extracted -type f -name package.json -print -quit)
 
-      - name: Publier le fichier APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MoodMusic-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          if [ -z "$PACKAGE" ]; then
+            echo "ERREUR : package.json introuvable dans l'archive."
+            exit 1
+          fi
+
+          PROJECT_DIR="${PACKAGE%/package.json}"
+          echo "Projet trouve : $PROJECT_DIR"
+
+          mkdir -p project
+          cp -a "$PROJECT_DIR"/. project/
+
+          echo "=== Verification finale ==="
+          test -f project/package.json
+          cat project/package.json
