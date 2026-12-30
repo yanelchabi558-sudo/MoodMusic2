@@ -2,7 +2,7 @@ name: Build MoodMusic APK
 
 on:
   push:
-    branches: [ "principal" ]
+    branches: [ "main", "principal" ]
   workflow_dispatch:
 
 jobs:
