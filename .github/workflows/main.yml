@@ -32,58 +32,72 @@ jobs:
           ls -lah
 
           ZIP="MoodMusic.zip"
-
           if [ ! -f "$ZIP" ]; then
             echo "ERREUR : MoodMusic.zip introuvable."
             exit 1
           fi
 
-          echo "=== Type du fichier ==="
-          file "$ZIP"
-
-          echo "=== Verification de l'archive ==="
-          unzip -t "$ZIP"
-
-          echo "=== Extraction ==="
           mkdir -p extracted
           unzip -o "$ZIP" -d extracted
-
           echo "=== Fichiers extraits ==="
           find extracted -maxdepth 4 -type f | head -100
 
-      - name: Trouver le dossier du projet
-        id: find_project
+      - name: Trouver index.html
+        id: find_web
         shell: bash
         run: |
           set -e
-          PKG=$(find extracted -type f -name package.json | head -n 1)
-          if [ -z "$PKG" ]; then
-            echo "ERREUR : Aucun package.json trouve dans extracted"
+          HTML=$(find extracted -type f -name index.html | head -n 1)
+          if [ -z "$HTML" ]; then
+            echo "ERREUR : index.html introuvable"
             find extracted -maxdepth 4 -type f
             exit 1
           fi
-          DIR=$(dirname "$PKG")
-          echo "Projet trouve dans : $DIR"
-          echo "project_dir=$DIR" >> $GITHUB_OUTPUT
+          DIR=$(dirname "$HTML")
+          echo "Web root: $DIR"
+          echo "web_dir=$DIR" >> $GITHUB_OUTPUT
 
-      - name: Installer les dependances
-        working-directory: ${{ steps.find_project.outputs.project_dir }}
-        run: npm install
+      - name: Preparer le projet Capacitor
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p capacitor_app/www
+          # Copier les fichiers web dans www
+          cp -r ${{ steps.find_web.outputs.web_dir }}/* capacitor_app/www/
+          cd capacitor_app
+          
+          # Créer un package.json minimal
+          cat > package.json << 'EOF'
+          {
+            "name": "moodmusic",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/android": "^6.0.0",
+              "@capacitor/core": "^6.0.0"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^6.0.0"
+            }
+          }
+          EOF
 
-      - name: Construire les fichiers web
-        working-directory: ${{ steps.find_project.outputs.project_dir }}
-        run: npm run build
+          npm install
 
-      - name: Ajouter la plateforme Android (Capacitor)
-        working-directory: ${{ steps.find_project.outputs.project_dir }}
-        run: npx cap add android || true
+          # Créer capacitor.config.json
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.moodmusic.app",
+            "appName": "MoodMusic",
+            "webDir": "www"
+          }
+          EOF
 
-      - name: Synchroniser Capacitor
-        working-directory: ${{ steps.find_project.outputs.project_dir }}
-        run: npx cap sync android
+          npx cap add android
+          npx cap sync android
 
       - name: Compiler l'APK (Debug)
-        working-directory: ${{ steps.find_project.outputs.project_dir }}/android
+        working-directory: capacitor_app/android
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug
@@ -92,4 +106,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MoodMusic-Debug-APK
-          path: ${{ steps.find_project.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: capacitor_app/android/app/build/outputs/apk/debug/app-debug.apk
