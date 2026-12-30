@@ -51,27 +51,39 @@ jobs:
           echo "=== Fichiers extraits ==="
           find extracted -maxdepth 4 -type f | head -100
 
-          echo "=== Recherche de package.json ==="
-          find extracted -type f -name package.json
+      - name: Trouver le dossier du projet
+        id: find_project
+        shell: bash
+        run: |
+          set -e
+          PKG=$(find extracted -type f -name package.json | head -n 1)
+          if [ -z "$PKG" ]; then
+            echo "ERREUR : Aucun package.json trouve dans extracted"
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+          DIR=$(dirname "$PKG")
+          echo "Projet trouve dans : $DIR"
+          echo "project_dir=$DIR" >> $GITHUB_OUTPUT
 
       - name: Installer les dependances
-        working-directory: extracted
+        working-directory: ${{ steps.find_project.outputs.project_dir }}
         run: npm install
 
       - name: Construire les fichiers web
-        working-directory: extracted
+        working-directory: ${{ steps.find_project.outputs.project_dir }}
         run: npm run build
 
       - name: Ajouter la plateforme Android (Capacitor)
-        working-directory: extracted
+        working-directory: ${{ steps.find_project.outputs.project_dir }}
         run: npx cap add android || true
 
       - name: Synchroniser Capacitor
-        working-directory: extracted
+        working-directory: ${{ steps.find_project.outputs.project_dir }}
         run: npx cap sync android
 
       - name: Compiler l'APK (Debug)
-        working-directory: extracted/android
+        working-directory: ${{ steps.find_project.outputs.project_dir }}/android
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug
@@ -80,4 +92,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MoodMusic-Debug-APK
-          path: extracted/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.find_project.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
