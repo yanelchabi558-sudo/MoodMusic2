@@ -1,27 +1,73 @@
-      - name: Dezipper le projet
+name: Build MoodMusic APK
+
+on:
+  push:
+    branches:
+      - main
+      - principal
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Extraire le ZIP
         shell: bash
         run: |
           set -euxo pipefail
-
-          ZIP=""
-          for f in ./MoodMusic-GitHub-APK.zip ./MoodMusic.zip; do
-            if [ -f "$f" ]; then
-              ZIP="$f"
-              break
-            fi
-          done
-
-          if [ -z "$ZIP" ]; then
-            echo "ERREUR : archive ZIP introuvable"
-            ls -la
-            exit 1
-          fi
-
           sudo apt-get update
           sudo apt-get install -y unzip
+          test -f "MoodMusic-1.zip"
+          unzip -t "MoodMusic-1.zip"
+          mkdir extracted
+          unzip -o "MoodMusic-1.zip" -d extracted
+          PACKAGE=$(find extracted -type f -name package.json -print -quit)
+          test -n "$PACKAGE"
+          DIR="${PACKAGE%/package.json}"
+          mkdir project
+          cp -a "$DIR"/. project/
 
-          mkdir -p extracted
-          unzip -t "$ZIP"
-          unzip -o "$ZIP" -d extracted
+      - name: Installer les dependances
+        working-directory: project
+        run: npm install
 
-          find extracted -maxdepth 4 -type f | head -100
+      - name: Construire les fichiers
+        working-directory: project
+        run: npm run build
+
+      - name: Configurer Android
+        working-directory: project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Compiler l'APK
+        working-directory: project
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Recuperer l'APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoodMusic-APK
+          path: project/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
