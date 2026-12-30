@@ -54,3 +54,30 @@ jobs:
 
           echo "=== Recherche de package.json ==="
           find extracted -type f -name package.json
+          - name: Installer les dependances
+  working-directory: extracted
+  run: npm install
+
+- name: Construire les fichiers web
+  working-directory: extracted
+  run: npm run build
+
+- name: Ajouter la plateforme Android (Capacitor)
+  working-directory: extracted
+  run: npx cap add android || true
+
+- name: Synchroniser Capacitor
+  working-directory: extracted
+  run: npx cap sync android
+
+- name: Compiler l'APK (Debug)
+  working-directory: extracted/android
+  run: |
+    chmod +x ./gradlew
+    ./gradlew assembleDebug
+
+- name: Publier l'APK
+  uses: actions/upload-artifact@v4
+  with:
+    name: MoodMusic-Debug-APK
+    path: extracted/android/app/build/outputs/apk/debug/app-debug.apk
