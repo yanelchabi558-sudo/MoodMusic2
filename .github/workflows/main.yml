@@ -1,0 +1,75 @@
+
+name: Dezipper et compiler MoodMusic APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le projet
+        uses: actions/checkout@v4
+
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Dezipper le projet si necessaire
+        run: |
+          if [ -f MoodMusic-GitHub-APK.zip ]; then
+            unzip -o MoodMusic-GitHub-APK.zip -d extracted
+            if [ -f extracted/package.json ]; then
+              cp -a extracted/. .
+            elif [ -f extracted/MoodMusic/package.json ]; then
+              cp -a extracted/MoodMusic/. .
+            else
+              echo "package.json introuvable dans le ZIP"
+              exit 1
+            fi
+          fi
+
+          test -f package.json || {
+            echo "package.json introuvable"
+            exit 1
+          }
+
+      - name: Installer les dependances
+        run: npm install
+
+      - name: Construire les fichiers web
+        run: npm run build
+
+      - name: Configurer Android
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Compiler APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Publier le fichier APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoodMusic-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
